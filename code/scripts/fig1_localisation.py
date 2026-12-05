@@ -147,7 +147,7 @@ def main():
                          bbox=dict(boxstyle="round,pad=0.16", fc=PALETTE["red_strong"],
                                    ec="none", alpha=0.92))
     axb.set_title("LoTIS prediction overlaid on the query view\n"
-                  r"colour = trajectory order; size $\propto$ 1/distance; visibility > 0.5",
+                  r"colour = trajectory order; size $\propto$ 1/distance; visibility $>$ 0.5",
                   fontsize=7)
     add_panel_label(axb, "b", x=0, y=1, x_offset_pt=0, y_offset_pt=20)
 
