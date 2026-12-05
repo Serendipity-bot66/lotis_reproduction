@@ -213,7 +213,7 @@ Benchmark & Model & M & C & M & C & M & C & M & C & M & C \\
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.75\textwidth]{fig4_comparison.pdf}
+\includegraphics[width=\textwidth]{fig4_comparison.pdf}
 \caption{Per-condition success-rate comparison for all twenty conditions. Filled dots are this reproduction, open circles the published value; connectors are coloured by the sign of the difference. The disagreement goes both ways: nine conditions reproduce exactly, seven are lower, and four are higher.}
 \label{fig:dumbbell}
 \end{figure*}
@@ -226,7 +226,7 @@ Fig.~\ref{fig:case} follows one episode from this set in detail: a backward run 
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.75\textwidth]{fig2_navigation.pdf}
+\includegraphics[width=\textwidth]{fig2_navigation.pdf}
 \caption{Executed paths in the reproduction. (a,b) Two successful runs against the reference trajectory and the geodesic. (c) A timeout in the hardest condition, backward with a cross camera. (d) Path length against geodesic distance for all 1,520 Gibson runs; 1,454 succeeded and the mean path-to-geodesic ratio on successes is 1.113.}
 \label{fig:paths}
 \end{figure*}
@@ -301,7 +301,6 @@ Offline, coordinate error falls from 42.1 to 26.9 pixels, median error from 26.9
 
 A model can become better at the per-frame task the paper trains and evaluates (more accurate coordinates, better visibility decisions, better distance ranking) and worse at the navigation task the paper targets. Over this training interval the offline metrics and the closed-loop metric move in opposite directions. Because the divergence appears when training continues from the authors' weights, it is not an artifact of optimization from scratch. Section~\ref{sec:gap} takes up why the two can separate; the mechanism remains a hypothesis.
 
-\clearpage
 \section{Real-Robot Study}
 \label{sec:robot}
 
