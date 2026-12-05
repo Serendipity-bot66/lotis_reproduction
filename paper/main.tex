@@ -43,6 +43,18 @@ The appeal of this design is not only that it avoids an action model. If percept
 
 Reproducing the table is the natural first step, but it tests the measurement rather than the claim. The published numbers are averaged over episodes and frames, while the controller consumes the argmin of a distance field over the visible set; equal averages do not imply equal orderings. The released artefacts are the checkpoint and the evaluation harness, not the training pipeline, so the recipe that produced the weights cannot be checked from them. The claims themselves are of three different kinds. The first is a table of numbers, which can be checked by running the released evaluation code. The second is a training recipe, which can only be checked by rebuilding it, since neither the training code nor the training corpus was released. The third is a statement about embodiment, which can only be checked by putting the model on a robot. This report treats the three separately. Doing so turned out to matter: the first reproduces cleanly, the second reproduces offline but not in the loop, and the third succeeds only when the camera matches.
 
+\subsection{Research questions}
+
+The three levels form one study because they ask three questions about the same design, and each removes a different support from the original result.
+
+\begin{itemize}
+\item \textbf{RQ1 (evaluation).} Can the published navigation performance be reproduced independently, using the released checkpoint and evaluation code? (Section~\ref{sec:repro})
+\item \textbf{RQ2 (training).} Can a pipeline rebuilt from the paper reach the released checkpoint's offline accuracy, and does that accuracy carry into closed-loop navigation? (Section~\ref{sec:training})
+\item \textbf{RQ3 (deployment).} To what extent does the method transfer to a physical robot, under a matched and under a mismatched camera? (Section~\ref{sec:robot})
+\end{itemize}
+
+RQ1 keeps the released system fixed and changes only the site of measurement. RQ2 replaces the training pipeline with one reconstructed from the paper. RQ3 keeps the released weights but replaces the camera and the embodiment.
+
 \subsection{What was done this semester}
 
 The work followed the weekly rhythm of the course and moved through four phases. The first phase was reading: zero-shot visual-and-language navigation stacks (VLFM \cite{b24}, SG-Nav \cite{b25}, and graph-constrained VLN), then the transformer and joint-embedding predictive architectures that LoTIS and later world models rely on. The reading is what fixed the choice of subject. The VLN stacks show how far a modular system can go when perception is reduced to a semantic interface, the transformer and predictive-representation work supplies the ingredients LoTIS uses, and LoTIS is the method in that set whose interface can be followed from a published number to a robot within one semester. The second phase was evaluation reproduction, which established that our Habitat harness and the released checkpoint reproduce the published table. The third phase was training reproduction: because the authors released weights but not code or data, we implemented the model and the data generator from the paper, generated a corpus at the paper's stated scale, and trained it from scratch. The fourth phase was deployment on a Unitree Go2, first with the authors' weights, then under deliberate camera mismatch.
@@ -327,7 +339,7 @@ Across the matched and cross-camera trials we observed four failure modes. (i) \
 \section{Discussion}
 
 \subsection{What reproduction should measure}
-The three levels of this study give three different answers to ``does LoTIS work?'' The table reproduces, so the evaluation claim holds. The offline metrics reproduce, so the representation claim holds. The closed loop does not reproduce at the same offline accuracy, so the competence claim does not follow from either. A reproduction that stopped at Table~\ref{tab:repro} would have concluded that the method transfers; a reproduction that stopped at Table~\ref{tab:offline} would have concluded the same. Only the paired closed-loop comparison and the warm-start experiment separate them.
+The three levels answer RQ1--RQ3 with different verdicts. The table reproduces, so the evaluation claim holds. The offline metrics reproduce, so the representation claim holds. The closed loop does not reproduce at the same offline accuracy, so the competence claim does not follow from either. A reproduction that stopped at Table~\ref{tab:repro} would have concluded that the method transfers; a reproduction that stopped at Table~\ref{tab:offline} would have concluded the same. Only the paired closed-loop comparison and the warm-start experiment separate them.
 
 This has a methodological consequence for how papers in this area report results. Offline localization metrics are averaged over frames and pairs, while the controller consumes an argmin over a visible set. The two are related but not monotonically: our warm-started model improves every offline number and loses 5.9 success points. Both are needed. A cheap addition would be a closed-loop stability metric computed from logged predictions, namely how often the selected index changes between consecutive steps and how often the visible set is empty, which can be computed without additional simulation runs.
 
