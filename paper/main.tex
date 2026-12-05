@@ -128,7 +128,7 @@ The controller used in all simulation experiments is deliberately simple. It for
 \section{Reproduction Methodology}
 
 \subsection{Simulation harness}
-Apart from configuring the required paths, we used the authors' evaluation code and checkpoints unmodified. Following the paper's protocol, we evaluated every scene in the released benchmark, which contains four Gibson scenes and 98 HM3D scenes; the paper describes five Gibson environments and 100 HM3D environments \cite{b8,b9,b10}. Each episode had a $0.5$~m success radius and a $1{,}000$-step limit, with navigation controlled as described in Section~III-D. The paper's Table~I reports two variants, with and without obstacle avoidance; we compare against the \emph{+Obstacle Avoidance} column because the released configuration enables the geodesic follower. This choice affects the reported numbers; for matched-camera forward on-trajectory navigation on Gibson, the two columns read 94.7\% and 100.0\%.
+Apart from configuring the required paths, we used the authors' evaluation code and checkpoints unmodified. Following the paper's protocol, we evaluated every scene in the released benchmark, which contains four Gibson scenes and 98 HM3D scenes; the paper describes five Gibson environments and 100 HM3D environments \cite{b8,b9,b10}. Each episode had a $0.5$~m success radius and a $1{,}000$-step limit, with navigation controlled as described in Section~III-D. The paper's Table~I reports two variants, with and without obstacle avoidance; we compare against the obstacle-avoidance variant because the released configuration enables the geodesic follower. This choice affects the reported numbers; for matched-camera forward on-trajectory navigation on Gibson, the two columns read 94.7\% and 100.0\%.
 
 We evaluated forward, backward, and any-point navigation. Forward and backward had on- and off-trajectory starts; any-point had off-trajectory starts only. The five settings ran with matched and cross-camera configurations, giving ten conditions per benchmark. Two query images per trajectory yield 152 episodes on Gibson and 204 on HM3D, or 1,520 and 2,040 runs. Camera mismatch here randomizes field of view (average $20^\circ$, maximum $60^\circ$), aspect ratio (average 0.5, maximum 1.5), and mounting height (average 0.5~m, maximum 1.2~m) \cite{b1}.
 
@@ -179,7 +179,7 @@ Real robot & Spot and Crazyflie & Unitree Go2 & Available hardware. Height and c
 Running the released checkpoint through the released harness reproduces the published table closely. Over 3,560 runs the mean absolute deviation is 1.01 percentage points in success rate (0.80 on Gibson, 1.22 on HM3D) and 0.89 points in SPL. Nine of the twenty success-rate entries match exactly. Table~\ref{tab:repro} gives the full matrix; Fig.~\ref{fig:repro} plots all forty success and SPL points against the published values, and Fig.~\ref{fig:dumbbell} shows the per-condition differences.
 
 \begin{table*}[t]
-\caption{Reproduction of the LoTIS simulation table against the \emph{+Obstacle Avoidance} column. Entries are success rate with SPL in parentheses. Ten conditions per benchmark; 1,520 Gibson runs and 2,040 HM3D runs.}
+\caption{Reproduction of the LoTIS simulation table against the obstacle-avoidance variant. Entries are success rate with SPL in parentheses. Ten conditions per benchmark; 1,520 Gibson runs and 2,040 HM3D runs.}
 \label{tab:repro}
 \centering
 \scriptsize
