@@ -166,7 +166,7 @@ def main():
     dmin, dmax = float(e["pred_dist"].min()), float(e["pred_dist"].max())
     ax2.set_yticks([round(dmin + f * (dmax - dmin), 2) for f in (0.0, 0.5, 1.0)])
     ax2.tick_params(labelsize=6, colors=PALETTE["teal"])
-    ax2.set_ylabel("Distance (m)", fontsize=7, color=PALETTE["teal"], labelpad=3)
+    ax2.set_ylabel("Normalized distance", fontsize=7, color=PALETTE["teal"], labelpad=3)
     ax2.spines["top"].set_visible(False)
     axc.set_title("Visibility and distance along the sequence\n"
                   "dashed = 0.5 threshold; dotted = goal frame", fontsize=7)
