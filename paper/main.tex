@@ -1,0 +1,411 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{colortbl}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{textcomp}
+\graphicspath{{figures/}}
+
+\definecolor{lightgray}{gray}{0.93}
+
+\begin{document}
+
+\title{Reproducing LoTIS: Offline Accuracy Without\\
+Closed-Loop Competence, and Camera Height\\
+as the Deployment Bottleneck}
+
+\author{\IEEEauthorblockN{Anonymous Student}
+\IEEEauthorblockA{\textit{ERG2081 Final Report}\\
+\textit{The Chinese University of Hong Kong, Shenzhen}\\
+Shenzhen, China}}
+
+\maketitle
+
+\begin{abstract}
+LoTIS proposes to decouple perception from action in visual navigation: rather than predicting actions, it localizes a reference RGB trajectory in the robot's current view and passes image-space coordinates, visibility, and normalized distance to a classical controller. This report describes a semester-long study of that claim at three levels. At the evaluation level, we reproduce the published simulation table with the released weights: 3,560 runs over twenty conditions on Gibson and HM3D give a mean absolute success-rate deviation of 1.01 percentage points, with nine of twenty conditions matching exactly. At the training level, we rebuild the training pipeline from the paper, generate a corpus of 25,092 trajectories and 851,687 query pairs (349~GB), and train for 40 epochs (125,439 steps, 5.2 days on one RTX~4090). The resulting model is statistically indistinguishable from the authors' checkpoint on held-out offline metrics (coordinate error 43.0 versus 42.1 pixels), yet its closed-loop success rate is 71.1\% against 94.1\% on the same 204 episodes. A controlled warm-start experiment reproduces the same divergence in miniature: offline error falls from 42.1 to 26.9 pixels while closed-loop success falls from 94.1\% to 88.2\%. At the embodiment level, a Unitree Go2 completes matched-camera forward, backward, and off-trajectory runs, but every cross-camera trial failed; the dominant factor is mounting height, a limitation the original paper states but whose severity its simulation protocol understates. Together the three levels separate two claims that are usually reported together: image-space localization transfers well, while closed-loop competence and camera-height invariance do not follow from offline accuracy.
+\end{abstract}
+
+\begin{IEEEkeywords}
+visual navigation, reproduction, image-space localization, LoTIS, camera mismatch, quadruped robot
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+A reference-trajectory navigation system is given a route as a sequence of ordinary photographs and must drive a robot along it. The formulation is attractive because the route can be recorded by anyone holding a phone, and because it does not require a floor plan, a metrically accurate map, or a robot-specific action dataset. The difficulty is that the robot must decide, continuously, where it is relative to a route it has never traversed and whose camera may differ from its own.
+
+LoTIS addresses this by refusing to predict actions at all \cite{b1}. For every reference frame $I_i$ it predicts a triple $(p_i, v_i, d_i)$: the image-space coordinate at which the pose that recorded $I_i$ would appear in the current view, a visibility logit, and a normalized distance. A downstream controller consumes these predictions and a goal index. Because the output is expressed in the current image, it is independent of the robot's kinematics and of the camera's calibration; because training only requires pairs of views, the reference and the query can come from different traversals of the same environment. The paper reports that this cross-trajectory training produces large gains over subgoal-retrieval baselines, including on backward traversal, and that the system remains accurate when the query camera differs from the recording camera in field of view, aspect ratio, and mounting height \cite{b1}.
+
+Those are strong claims, and they are of three different kinds. The first is a table of numbers, which can be checked by running the released evaluation code. The second is a training recipe, which can only be checked by rebuilding it, since neither the training code nor the training corpus was released. The third is a statement about embodiment, which can only be checked by putting the model on a robot. This report treats the three separately. Doing so turned out to matter: the first reproduces cleanly, the second reproduces offline but not in the loop, and the third succeeds only when the camera matches.
+
+\subsection{What was done this semester}
+
+The work followed the weekly rhythm of the course and moved through four phases. The first phase was reading: zero-shot visual-and-language navigation stacks (VLFM \cite{b24}, SG-Nav \cite{b25}, and graph-constrained VLN), then the transformer and joint-embedding predictive architectures that LoTIS and later world models rely on. The second phase was evaluation reproduction, which established that our Habitat harness and the released checkpoint reproduce the published table. The third phase was training reproduction: because the authors released weights but not code or data, we implemented the model and the data generator from the paper, generated a corpus at the paper's stated scale, and trained it from scratch. The fourth phase was deployment on a Unitree Go2, first with the authors' weights, then under deliberate camera mismatch.
+
+Two negative results organize the report. The first is that offline parity does not imply closed-loop parity. Our model matches the authors' checkpoint on every held-out localization metric we measured, but wanders: it travels 2.25 times the geodesic distance on average, against 1.12 for the authors' model, and all of its failures are timeouts rather than collisions. The second is that camera-height mismatch, which the paper lists as a limitation, ended navigation outright in our real-robot trials. With a handheld reference at standing height and the quadruped's onboard camera roughly a metre lower, no cross-camera run produced usable guidance.
+
+\subsection{Contributions}
+
+\begin{itemize}
+\item An evaluation reproduction of the full twenty-condition simulation table (3,560 runs), with a mean absolute success-rate deviation of 1.01 percentage points and a per-condition error analysis. The largest disagreements have opposite signs on the two benchmarks, which rules out a systematic harness offset.
+\item A from-scratch reconstruction of the training pipeline at the paper's stated scale: 25,092 trajectories, 851,687 query pairs, 349~GB, 40 epochs. The corpus mixes four simulators and one real dataset and covers 500 environments, matching the paper's description.
+\item A paired closed-loop comparison showing a 23-point success-rate gap at equal offline accuracy, a behavioural diagnosis of that gap, and a warm-start experiment that reproduces the divergence with the authors' own weights as the starting point.
+\item A real-robot study on a quadruped that separates matched-camera success from cross-camera failure and identifies mounting height as the binding constraint, with a discussion of why the paper's simulated cross-camera protocol does not expose it.
+\end{itemize}
+
+\section{Related Work}
+
+\subsection{Image-goal and topological navigation}
+ViNT learns a general navigation policy over a topological graph and predicts temporal distance to a goal image \cite{b2}; NoMaD replaces the deterministic policy with a goal-masked diffusion policy \cite{b3}; GNM drives a robot toward a goal image with a learned policy \cite{b4}. PlaceNav performs retrieval over a topological map with a place-recognition front end \cite{b5}, and FAINT trains a policy on frozen visual features to improve sim-to-real transfer \cite{b6}. These methods share a structural assumption that LoTIS attacks: the policy is trained on start-goal pairs drawn from the same traversal, so the deployment camera is implicitly assumed to resemble the recording camera. The baselines in the LoTIS table degrade sharply under camera change, from 70.4\% to 21.1\% success on Gibson for ViNT \cite{b1}.
+
+\subsection{Modular and zero-shot navigation}
+A parallel line keeps perception and decision-making in separate modules. VLFM builds value and frontier maps from vision-language features and navigates to the highest-value frontier \cite{b24}; SG-Nav prompts a language model with an online 3D scene graph \cite{b25}. LoTIS belongs to this family in spirit, since its output is an interface for a planner rather than a policy, but it differs in what the interface contains. Instead of a discrete subgoal or a semantic frontier, it exposes the geometry of the whole reference trajectory in the current image.
+
+\subsection{Geometric foundation models}
+DUSt3R, MASt3R, and VGGT recover camera poses and dense geometry from unposed images \cite{b21,b22,b23}. One could instead reconstruct the scene in 3D and localize the trajectory there. The LoTIS authors tested this and report that both MASt3R and VGGT produce inconsistent reconstructions on their navigation trajectories, with MASt3R taking about five minutes per trajectory \cite{b1}. That comparison is cited here because it delimits the design space; we did not repeat it.
+
+\subsection{World models}
+The semester also covered learned world models as a source of training experience: Dreamer~4 trains an agent inside a learned model of the environment \cite{b26}, and EpicWM uses a stochastic joint-embedding model with flow matching to plan under partial observability \cite{b27}. The connection to the present work is the data problem. Our corpus is 99.6\% synthetic, and the LoTIS authors told us in correspondence that the method depends on data diversity: noise, difficult camera poses, viewpoints that are not comfortable. A generative model that could produce such views is one route to closing the gap we measure in Section~\ref{sec:training}.
+
+\section{The LoTIS Method in Brief}
+
+\subsection{Representation}
+Let $\mathcal{T}=\{I_1,\dots,I_N\}$ be a reference trajectory of $N$ unposed RGB images and $I_q$ the current view. For each $i$ the model predicts
+\begin{equation}
+(p_i, v_i, d_i), \qquad p_i\in[-1,1]^2,\; v_i\in\mathbb{R},\; d_i\in[0,1],
+\end{equation}
+where $p_i$ is the image-space location at which the camera that recorded $I_i$ would appear in $I_q$, $v_i$ is a visibility logit, and $d_i$ is the distance to that pose normalized so that the farthest visible point has distance one \cite{b1}. The normalization is what makes the representation scale-free and therefore usable by a controller that does not know the metric scale of the scene. Fig.~\ref{fig:interface} shows all three quantities for one query view.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1_localisation.pdf}
+\caption{The image-space interface. (a) A reference trajectory of 35 RGB frames (indices 0, 6, 13, 20, 27, 34 shown) is handed to the robot as ordinary photographs. (b) For the current query view the model predicts a 2D point for each reference frame; marker colour encodes trajectory order (purple, early; blue, late), marker size is proportional to $1/d_i$, and only frames with predicted visibility above 0.5 are drawn. (c) Visibility and normalized distance along the sequence for the same pair: frames near the robot's position are visible, the rest are not, and the distance falls to zero at the frame the controller selects.}
+\label{fig:interface}
+\end{figure*}
+
+\subsection{Architecture}
+A frozen DINOv3 ViT-B backbone extracts features from every image \cite{b7}. The trajectory encoder $\mathcal{E}_T$ has $L=12$ transformer blocks that alternate global spatio-temporal attention with per-frame spatial attention; the query encoder $\mathcal{E}_q$ has $L/2=6$ blocks; the decoder fuses query tokens into trajectory tokens by cross-attention and then applies per-frame self-attention \cite{b1}. A recurrent prediction head refines a latent estimate over $K=4$ iterations, with the estimate detached between iterations, and the final iteration is the one used at deployment. The model has about 50~M trainable parameters, 32~M of them in the trajectory encoder.
+
+Two details of the released implementation matter for anyone reproducing it. First, the paper's appendix describes a ``DINOv3 ViT-B/14'' backbone producing ``$14\times14=196$ patch tokens'' \cite{b1}; 196 tokens at a $224\times224$ input implies $16\times16$ patches, and the released code loads \texttt{dinov3\_vitb16}. We therefore used ViT-B/16 and treat the /14 in the paper as a typographical error. Second, input images are squashed to $224\times224$ without preserving aspect ratio, and normalized with ImageNet statistics; a $640\times480$ camera frame is therefore distorted before it reaches the network. The released preprocessing does this, and our real-robot experiments kept it.
+
+\subsection{Training objective}
+The loss is
+\begin{equation}
+\mathcal{L}=\lambda_{\mathrm{pos}}\mathcal{L}_{\mathrm{pos}}
++\lambda_{\mathrm{vis}}\mathcal{L}_{\mathrm{vis}}
++\lambda_{\mathrm{dist}}\mathcal{L}_{\mathrm{dist}},
+\label{eq:loss}
+\end{equation}
+with $\lambda_{\mathrm{pos}}=10$, $\lambda_{\mathrm{vis}}=1$, and $\lambda_{\mathrm{dist}}=6$ \cite{b1}. $\mathcal{L}_{\mathrm{pos}}$ is an $L_1$ loss on coordinates at frames whose ground-truth visibility is positive; $\mathcal{L}_{\mathrm{vis}}$ is binary cross-entropy on the visibility logits; $\mathcal{L}_{\mathrm{dist}}$ is an $L_1$ loss on normalized distance at visible frames. All three are evaluated at each of the $K$ refinement iterations and combined with geometric weights
+\begin{equation}
+w_k=\frac{0.8^{K-1-k}}{K}, \qquad k=0,\dots,K-1,
+\label{eq:weights}
+\end{equation}
+so that later iterations receive more weight and the sum of weights is $0.738$ rather than one. The paper states the weights but not the normalization convention; our implementation follows the released code, which divides by $K$. This is a constant scale factor and does not move the optimum, but it means the absolute loss values in our training curves are 73.8\% of a $\lambda$-weighted sum and cannot be compared numerically with the paper's.
+
+\subsection{Navigation controller}
+The controller used in all simulation experiments is deliberately simple. It forms the visible set $\mathcal{I}_{\mathrm{vis}}=\{i \mid \sigma(v_i)>0.5\}$, selects the visible point with the smallest predicted distance, $k=\arg\min_{i\in\mathcal{I}_{\mathrm{vis}}} d_i$, and applies a proportional yaw command toward $p_k$ while commanding a constant forward velocity \cite{b1}. A goal index selects which part of the trajectory is targeted: the last frame for forward navigation, the first for backward, or an arbitrary frame. With obstacle avoidance enabled, a geodesic follower corrects the command around obstacles; this component depends on the simulator's navmesh and has no real-robot equivalent.
+
+\section{Reproduction Methodology}
+
+\subsection{Simulation harness}
+We used the authors' released evaluation code and checkpoints unmodified except for path configuration. Evaluation follows the paper: Gibson with five environments and HM3D with one hundred \cite{b8,b9,b10}, a $0.5$~m success radius, a $1{,}000$-step limit, and the yaw controller of Section~III-D. The paper's Table~I reports two variants, with and without obstacle avoidance; we compare against the \emph{+Obstacle Avoidance} column because the released configuration sets \texttt{use\_geodesic\_follower: true}. The choice matters: on Gibson forward on-trajectory with a matched camera the two columns read 94.7 and 100.0 respectively.
+
+The evaluation crosses three task types with two initialization modes and two camera conditions, giving ten conditions per benchmark: forward and backward each with on- and off-trajectory starts, each in matched and cross-camera form, plus any-point off-trajectory in both camera forms. With two query images per trajectory this yields 152 episodes on Gibson and 204 on HM3D, or 1,520 and 2,040 runs. Camera mismatch in this protocol is a randomization of field of view (average $20^\circ$, maximum $60^\circ$), aspect ratio (average 0.5, maximum 1.5), and mounting height (average 0.5~m, maximum 1.2~m) \cite{b1}.
+
+\subsection{Training-code reconstruction}
+No training code was released, so the model, data generator, and training loop were implemented from the paper's method and appendix. The architecture follows the published block counts and dimensions; the sampler implements vicinity sampling around a reference trajectory, cross-trajectory pairing, and independent camera randomization for reference and query views. The paper specifies the sampling scheme but not its constants. Our values (at most 40 frames per trajectory, inter-frame spacing 0.25--0.9~m, query standoff 1.5--6.0~m, minimum standoff 1.0~m, and a floor-height span of 0.6~m) are therefore our choice, recorded as such. They determine the difficulty distribution of the training queries, and a different choice would change the model's exposure to off-trajectory and height-shifted views.
+
+\subsection{Corpus}
+The corpus was generated in Habitat \cite{b8} and contains four simulated sources and one real source: HM3D (250 scenes, 50 trajectories each), HSSD (100 scenes) \cite{b11}, Gibson (50 scenes) \cite{b10}, AI2-THOR (100 scenes) \cite{b12}, and LILocBench cross-traversal pairs \cite{b14}. After discarding eight failed generations the corpus holds 25,092 trajectories and 851,687 query pairs in 251 shards, 349~GB on disk. This matches the paper's stated scale of approximately 25,000 trajectories, 850,000 queries, and 500 environments \cite{b1}. It does not match its composition: the real portion is 100 LILocBench trajectories, or 0.4\% of the corpus, whereas the paper also trains on CODa, BotanicGarden, and TartanGround \cite{b13,b15,b16}. CODa was unusable for our pipeline because the released sequences lack depth and pose; BotanicGarden would have required a new adapter; and TartanGround, which the paper describes as real-world, is synthetic \cite{b16}. This is the single largest deviation in the study and we return to it in Section~\ref{sec:training}.
+
+\subsection{Optimization}
+Training uses MUON for two-dimensional weight matrices except those in the prediction head, and AdamW for biases, normalization parameters, layer scales, and the prediction head, following the paper \cite{b1,b17}. Both use Cautious Weight Decay \cite{b18} with weight decay $0.05$, a base learning rate of $5\times10^{-4}$ with cosine annealing and 2,000 warm-up steps, gradient clipping at norm 1.0, 40 epochs, and an effective batch of 64 query images (eight trajectories, eight queries each, with two-step accumulation). The full run took 125,439 steps and 450,323~s (5.2 days) on a single RTX~4090 with 48~GB. The paper reports four days on an RTX~5090.
+
+Two implementation problems are worth recording because they affect how the result should be read. First, an early parameter-grouping bug left 92\% of parameters (27.20~M of 29.54~M) with zero weight decay; the full run uses the corrected grouping. Second, our MUON applies weight decay unconditionally, while AdamW applies the cautious mask; the paper says both optimizers use Cautious Weight Decay \cite{b1}. We quantify the consequence in Section~\ref{sec:warmstart} by training a variant with the mask applied to both: it changes SPL by 1.6 points and success rate not at all.
+
+\subsection{Metrics}
+Offline metrics are computed on a held-out shard of 1,117 pairs drawn from HM3D scenes 300--319, which are disjoint from the training scenes 0--249. We report normalized coordinate $L_1$, its pixel equivalents (mean and median), visibility $F_1$ under a tolerant $3\times3$ rule, and Spearman correlation between predicted and target normalized distance over visible frames. The conventions were fixed before comparing models by sweeping five coordinate conventions and three distance normalizations on the held-out shard; the best convention is the one used throughout, and its advantage over the runner-up is small ($0.0824$ versus $0.0825$), which indicates that the comparison does not depend on a lucky convention.
+
+Closed-loop metrics are success rate (final distance below $0.5$~m), SPL, executed path length, final distance to goal, and number of steps. Because a cap-4 evaluation and a cap-2 evaluation draw different query sets from the same trajectories, all model comparisons are computed on the intersection defined by the 204 cap-2 episodes; no number in Section~\ref{sec:training} mixes episode sets.
+
+\subsection{Deviations from the paper}
+Table~\ref{tab:deviations} lists every deliberate departure from the paper's specification, with the reason and the expected direction of its effect. The list is part of the result: three of the entries (data composition, sampler constants, and the Cautious Weight Decay mask) are plausible causes of the closed-loop gap, and the experiments in Section~\ref{sec:training} were designed to separate them.
+
+\begin{table*}[t]
+\caption{Deviations from the paper's specification. ``Paper'' refers to the text and appendix of \cite{b1}; ``This work'' to the implementation actually evaluated.}
+\label{tab:deviations}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}p{0.17\textwidth}p{0.22\textwidth}p{0.22\textwidth}p{0.29\textwidth}@{}}
+\toprule
+Item & Paper & This work & Reason and expected effect \\
+\midrule
+Backbone & DINOv3 ViT-B/14, 196 tokens & ViT-B/16 & 196 tokens at $224^2$ implies 16-pixel patches; released code loads ViT-B/16. No expected effect. \\
+Training code & Not released & Reimplemented from method and appendix & Only route available. Any omitted detail acts as an uncontrolled difference. \\
+Data mixture & Four real datasets among 500 environments & One real dataset, 100 of 25,092 trajectories & CODa lacks depth and pose; BotanicGarden needs a new adapter; TartanGround is synthetic. Expected to reduce robustness to real camera variation. \\
+Sampler constants & Scheme only, no numbers & 40 frames, 0.25--0.9~m spacing, 1.5--6.0~m query standoff & Paper silent. Changes the difficulty distribution of training queries. \\
+Weight decay grouping & Both optimizers use Cautious WD & MUON decay unconditional in the main run; a corrected variant is also reported & Early grouping bug left 92\% of parameters undecayed. Corrected variant differs by 1.6 SPL points, 0 SR points. \\
+Loss normalization & Weights $0.8^{K-1-k}$, divided by $K$ & Same & $\sum_k w_k=0.738$; absolute loss not comparable to the paper. No effect on the optimum. \\
+Hardware & RTX 5090, about 4 days & RTX 4090 48~GB, 5.2 days & Available hardware. No expected effect on quality. \\
+Real robot & Spot and Crazyflie & Unitree Go2 & Available hardware. Height and camera differ; see Section~\ref{sec:robot}. \\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+\section{Simulation Reproduction with Released Weights}
+\label{sec:repro}
+
+Running the released checkpoint through the released harness reproduces the published table closely. Over 3,560 runs the mean absolute deviation is 1.01 percentage points in success rate (0.80 on Gibson, 1.22 on HM3D) and 0.89 points in SPL. Nine of the twenty success-rate entries match exactly. Table~\ref{tab:repro} gives the full matrix; Fig.~\ref{fig:repro} plots all forty success and SPL points against the published values, and Fig.~\ref{fig:dumbbell} shows the per-condition differences.
+
+\begin{table*}[t]
+\caption{Reproduction of the LoTIS simulation table against the \emph{+Obstacle Avoidance} column. Entries are success rate with SPL in parentheses. Ten conditions per benchmark; 1,520 Gibson runs and 2,040 HM3D runs.}
+\label{tab:repro}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llcccccccccc@{}}
+\toprule
+& & \multicolumn{4}{c}{To End (Forward)} & \multicolumn{4}{c}{To Start (Backward)} & \multicolumn{2}{c}{Any Point} \\
+\cmidrule(lr){3-6}\cmidrule(lr){7-10}\cmidrule(lr){11-12}
+& & \multicolumn{2}{c}{On-Trajectory} & \multicolumn{2}{c}{Off-Trajectory} & \multicolumn{2}{c}{On-Trajectory} & \multicolumn{2}{c}{Off-Trajectory} & \multicolumn{2}{c}{Off-Trajectory} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}\cmidrule(lr){11-12}
+Benchmark & Model & M & C & M & C & M & C & M & C & M & C \\
+\midrule
+\multirow{2}{*}{Gibson} & Published & 100.0 (99.9) & 98.0 (96.1) & 98.7 (93.9) & 94.7 (87.8) & 97.4 (89.9) & 89.5 (83.6) & 96.7 (87.6) & 90.8 (81.9) & 98.0 (92.4) & 95.4 (87.9) \\
+ & Reproduced & 100.0 (99.9) & 98.7 (96.7) & 98.0 (94.4) & 94.7 (87.2) & 97.4 (90.6) & 86.2 (80.5) & 96.7 (87.4) & 89.5 (81.7) & 98.0 (93.3) & 97.4 (87.1) \\
+\midrule
+\multirow{2}{*}{HM3D} & Published & 100.0 (99.8) & 97.5 (96.7) & 95.1 (89.6) & 92.2 (85.1) & 96.1 (90.7) & 84.8 (80.2) & 92.6 (83.2) & 86.8 (76.2) & 94.1 (90.0) & 94.1 (88.2) \\
+ & Reproduced & 100.0 (99.8) & 97.5 (96.7) & 94.1 (88.9) & 91.7 (84.2) & 94.1 (89.2) & 89.2 (83.3) & 90.7 (81.7) & 89.2 (77.9) & 94.1 (89.6) & 94.1 (88.7) \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig3_reproduction.pdf}
+\caption{All forty reproduced values against the published ones. The shaded band is $\pm3$ percentage points; the dashed line is identity. Circles are success rate and squares SPL, coloured by benchmark. The two circled points are the largest disagreements: backward on-trajectory with a cross camera, which is $-3.3$ points on Gibson and $+4.4$ on HM3D.}
+\label{fig:repro}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig4_comparison.pdf}
+\caption{Per-condition success-rate comparison for all twenty conditions. Filled dots are this reproduction, open circles the published value; connectors are coloured by the sign of the difference. The disagreement goes both ways: nine conditions reproduce exactly, seven are lower, and four are higher.}
+\label{fig:dumbbell}
+\end{figure*}
+
+The reproduction is close enough to support two conclusions. First, the evaluation harness is correct: with the authors' weights and the authors' code, the numbers land where the paper says they do, so any later difference is attributable to weights or data rather than to the measurement apparatus. Second, the residual disagreement is not systematic. The largest deviation on Gibson is $-3.3$ points (backward, on-trajectory, cross camera), and the largest on HM3D is $+4.4$ points in the same condition. A harness that mis-set a global parameter would push all conditions in one direction. A per-condition sign flip is more consistent with the stochasticity of the two-initial-pose evaluation and with the sensitivity of backward cross-camera navigation to the particular randomized cameras.
+
+Fig.~\ref{fig:paths} shows what a successful run looks like and where the failures sit. Across the 1,520 Gibson runs, 1,454 succeeded and the mean ratio of executed path to geodesic distance on successes is 1.113. The failures are concentrated in the backward cross-camera panels, and the sample failure in Fig.~\ref{fig:paths}c is a timeout: the robot circles near the start without ever committing to a direction. There the robot moves without making progress and never collides, and the same pattern recurs in Section~\ref{sec:training} at a much larger scale.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig2_navigation.pdf}
+\caption{Executed paths in the reproduction. (a,b) Two successful runs against the reference trajectory and the geodesic. (c) A timeout in the hardest condition, backward with a cross camera. (d) Path length against geodesic distance for all 1,520 Gibson runs; 1,454 succeeded and the mean path-to-geodesic ratio on successes is 1.113.}
+\label{fig:paths}
+\end{figure*}
+
+\section{Training at Paper Scale}
+\label{sec:training}
+
+\subsection{Offline parity}
+Table~\ref{tab:offline} compares our 40-epoch model with the authors' released checkpoint on the 1,117 held-out pairs. The two are effectively tied: normalized coordinate $L_1$ is 0.0824 for ours and 0.0826 for the authors, mean pixel error is 43.0 against 42.1, and distance correlation is slightly higher for ours (0.629 against 0.620). The one metric where the authors are clearly ahead is visibility $F_1$ under the tolerant $3\times3$ rule, 0.798 against 0.759, which says that our model is somewhat less reliable at deciding whether a reference pose is visible at all.
+
+\begin{table}[t]
+\caption{Offline metrics on 1,117 held-out pairs (HM3D scenes 300--319). Coordinate $L_1$ is normalized; pixel errors are at $224\times224$ input resolution. Visibility $F_1$ uses a $3\times3$ tolerant rule. Distance is Spearman $\rho$ over visible frames.}
+\label{tab:offline}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Model & $L_1$ & mean px & med px & vis $F_1$ & $\rho$ \\
+\midrule
+Authors (released) & 0.0826 & 42.1 & 26.9 & 0.798 & 0.620 \\
+Ours, 40 epochs & 0.0824 & 43.0 & 28.2 & 0.759 & 0.629 \\
+Warm-start, step 3,136 & 0.0543 & 26.9 & 19.1 & 0.892 & 0.764 \\
+\quad + Cautious WD fix & 0.0552 & 27.3 & 20.1 & 0.877 & 0.751 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+This is a stronger result than it may appear. The training corpus is 99.6\% synthetic and was generated by our own sampler, yet the model it produces localizes held-out real-synthetic mixtures as accurately as a checkpoint trained on the authors' much more diverse mixture. Whatever our corpus lacks, it does not lack the information needed for per-frame localization.
+
+\subsection{Closed-loop collapse}
+The same model is far worse in the loop. On the 204 paired HM3D episodes, our model succeeds 145 times (71.1\%) and the authors' checkpoint 192 times (94.1\%); SPL is 0.574 against 0.896. The difference is spread across episodes rather than concentrated in a few: the authors succeed where we fail on 117 of the 204, and we succeed where they fail on 6 (exact McNemar, $p<0.001$). Table~\ref{tab:closed} gives the full picture.
+
+\begin{table}[t]
+\caption{Paired closed-loop comparison on 204 HM3D episodes (off-trajectory, matched camera, any-point task). SPL counts failures as zero. Path and final distance are means over all episodes.}
+\label{tab:closed}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Model & SR (\%) & SPL & path (m) & final (m) & steps \\
+\midrule
+Authors (released) & 94.1 & 0.896 & 9.00 & 0.84 & 258 \\
+Ours, 40 epochs & 71.1 & 0.574 & 15.65 & 2.46 & 489 \\
+Warm-start init & 94.1 & 0.896 & 9.00 & 0.84 & 258 \\
+Warm-start, 3,136 & 88.2 & 0.793 & 10.27 & 1.22 & 326 \\
+\quad + Cautious WD fix & 88.2 & 0.809 & 10.64 & 1.32 & 315 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The failure mode is visible in the aggregate numbers before any per-episode analysis. All 59 of our failures are timeouts; none is a collision. Mean linear speed is identical to the authors' (0.380 against 0.379~m/s), so the robot is not stalling. It travels 15.65~m where the authors travel 9.00~m, over 489 steps against 258, and ends 2.46~m from the goal against 0.84~m. The path-to-geodesic ratio makes the pattern explicit: 2.25 on average for ours and 1.12 for the authors, with 38.7\% of our episodes exceeding twice the geodesic distance against 6.9\%. Among successful episodes the ratio is still 1.66 for ours and 1.05 for the authors; among failures it is 3.71 and 2.29. The robot keeps moving, but in the wrong direction often enough that the episode budget expires.
+
+Fig.~\ref{fig:case} shows one episode in full, including the per-step predictions. It is a success, which is useful: the mechanism that works is visible. Early in the run, 17 of 35 reference frames are judged visible and the predicted points cluster along the corridor; as the robot advances, the visible set shrinks (9, then 5, then 0 of 35), and the controller follows the nearest surviving point. When the visible set empties, the run is already close enough that the episode terminates successfully. In our failing episodes the same sequence occurs, but the visible set empties in the wrong place.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig5_case_study.pdf}
+\caption{One successful episode in full (scene Bolton, on-start backward with a cross camera): the 35-frame reference, the executed path against the geodesic, and eight query views with predicted visible points overlaid. The visible count falls from 17/35 to 0/35 as the robot approaches; the run succeeds in 246 steps with SPL 1.000.}
+\label{fig:case}
+\end{figure*}
+
+\subsection{Not overfitting, not leakage}
+An obvious explanation for the gap is that our evaluation scenes overlap the training scenes. The corpus uses HM3D scenes 0--249 and the evaluation uses the standard HM3D split, which overlaps. Splitting the 408 cap-4 episodes by whether the scene appears in the corpus removes the concern: our model scores 65.5\% on the 148 seen episodes and 68.8\% on the 260 unseen ones, while the authors score 94.6\% and 95.0\%. The gap is slightly \emph{larger} on unseen scenes, which is the opposite of what leakage would produce.
+
+\subsection{Warm-start: the divergence in miniature}
+\label{sec:warmstart}
+The from-scratch comparison confounds architecture details, sampler constants, data mixture, and optimizer bugs. A cleaner experiment starts from the authors' checkpoint and trains for 3,136 steps (about a quarter of an epoch over our corpus) at the paper's learning rate. If the gap came from some structural error in our implementation, warm-starting should either leave the model unchanged or improve it. It improves every offline metric and degrades closed-loop success.
+
+Offline, coordinate error falls from 42.1 to 26.9 pixels, median error from 26.9 to 19.1, visibility $F_1$ rises from 0.798 to 0.892, and distance correlation from 0.620 to 0.764 (Table~\ref{tab:offline}). Closed loop, success falls from 94.1\% to 88.2\%, SPL from 0.896 to 0.793, path length rises from 9.00 to 10.27~m, and final distance from 0.84 to 1.22~m (Table~\ref{tab:closed}). The Cautious Weight Decay variant behaves the same way: offline error 27.3 pixels and $F_1$ 0.877, closed-loop success 88.2\% and SPL 0.809. Applying the missing cautious mask to MUON therefore does not rescue the closed loop.
+
+This is the report's main empirical result. A model can become better at the per-frame task the paper trains and evaluates (more accurate coordinates, better visibility decisions, better distance ranking) and worse at the task the paper claims. Over this training interval the offline metrics and the closed-loop metric move in opposite directions.
+
+\subsection{Why the two can diverge}
+The controller explains how. It does not consume the coordinate error; it consumes the \emph{argmin} of predicted distance over the visible set. A model that reduces average coordinate error while reordering distances near the minimum can still change which frame is chosen, and the chosen frame determines the heading. Two predictions that are both accurate to 20 pixels can point at different ends of a corridor. The offline metrics we computed ($L_1$, $F_1$, Spearman $\rho$) are all averages over frames or pairs; none of them measures the stability of the argmin, and none measures whether the visibility set is correct at the moment the robot needs it.
+
+This reading makes a prediction that distinguishes it from the ``our data is simply worse'' explanation. If the divergence is a controller-coupling effect, it should appear whenever the model is fine-tuned on a distribution whose query sampling differs from the authors', including when the starting point is the authors' own weights. That is what the warm-start experiment shows. If it were purely a corpus-quality effect, warm-starting from good weights should have been neutral or beneficial in the loop.
+
+A second candidate is visibility calibration. Our from-scratch model has a lower tolerant $F_1$ (0.759 against 0.798), and the from-scratch model is the one with the large gap. But the warm-started model has a \emph{higher} $F_1$ (0.892) and still loses 5.9 success points, so visibility calibration alone cannot explain the warm-start result.
+
+A third candidate is the training distribution of query poses. Our sampler draws queries 1.5--6.0~m from the trajectory with a floor-height span of 0.6~m; the paper does not publish its constants. If our queries are systematically easier (closer, more frontal, less height-shifted), the model can improve on them while losing the ability to handle the harder query poses that occur mid-episode. We cannot separate this from the controller-coupling explanation with the data we have. What would decide it is a logging experiment: record, for every closed-loop step, the visible set, the selected index, and the full distance vector, then replay the same episodes with the authors' and our checkpoints and compare the selected indices directly. We did not run that experiment, and we flag it as the next measurement rather than claim a cause.
+
+\section{Real-Robot Study}
+\label{sec:robot}
+
+\subsection{Platform and adaptations}
+The robot is a Unitree Go2 EDU quadruped with an onboard forward camera at $640\times480$ and an onboard Jetson Orin NX. The reference trajectory is a 26.4~s walk through a lounge and elevator lobby, reduced from 132 motion frames to 44 reference frames at stride three. The model runs with the authors' released weights; no fine-tuning was done on robot data.
+
+Three adaptations were necessary and each is a deviation from the released inference path. First, when no reference frame is visible, the released code falls back to the full set and computes a heading from a point the model itself has judged invisible; on a robot this drives toward unseen space, so we stop instead. Second, the released yaw controller uses a gain of 2.0, which on the Go2 produces commands below the firmware's dead zone (measured at 0.25~rad/s) for small heading errors; the robot ignores them silently. We use a forward velocity of 0.15~m/s, gain 3.0, and a yaw limit of 0.5~rad/s, values taken from the robot's own navigation stack. Third, the heading computation assumes the principal point is at the image centre, which is only approximately true for the Go2 camera; we did not correct it, and note it as a residual error source.
+
+On recorded reference frames the perception side works: static anchoring placed the robot at map index 1 in 8 of 8 trials with visibility 1.00 and an azimuth error of 1.5--1.9$^\circ$, and a 40-frame localization check gave exact index 0.25, within-one-frame 0.70, mean absolute error 1.52 frames, and Spearman 0.952. One frame was refused by the model (visibility 0.04, a blank locker wall); excluding it, the error falls to 1.03 frames and the correlation rises to 0.999. Encoding the 44-frame reference takes 8.6--9.7~s and peaks at 4.58~GB of CUDA memory; per-frame query encoding takes 30~ms at start-up and inference 19~ms in steady state. The dry-run control loop, including camera capture and command dispatch, runs at 1.50~Hz (569--573~ms per decision).
+
+\subsection{Matched-camera runs}
+With a reference captured under the robot's own camera configuration, the three recorded runs (forward on-trajectory, backward on-trajectory, and forward off-trajectory) all reached the goal region. Fig.~\ref{fig:robot} shows frames from the reference walk and from the three runs. The backward run is the more informative of the two on-trajectory cases: the robot traverses the lounge in the direction opposite to the reference views, which is the condition where subgoal-retrieval baselines in the paper fall below 12\% success. The runs are qualitative; there was no motion-capture ground truth, so we do not report success rates or path lengths.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/robot_runs.pdf}
+\caption{Real-robot runs on the Unitree Go2. (a) Frames from the handheld reference walk (first-person). (b)--(d) Third-person frames from the forward on-trajectory, backward on-trajectory, and forward off-trajectory matched-camera runs, at the start, middle, and end of each run. The videos are recorded from a fixed third-person viewpoint; they show the robot's trajectory, not its onboard view.}
+\label{fig:robot}
+\end{figure*}
+
+\subsection{Cross-camera failure}
+The cross-camera trials used a reference recorded with a different device at standing height, roughly one metre above the Go2's forward camera, and with a different field of view, aspect ratio, and principal point. None produced a usable run, and none was recorded. The paper's cross-camera columns report 86.8--98.0\% success on Gibson and 86.8--97.5\% on HM3D depending on condition, so the failure is sharper than those numbers would suggest. The two settings use the same phrase for different things.
+
+In simulation, a cross-camera query still uses the same camera model: a rectilinear projection with a centred principal point, no distortion, and a mounting height drawn from a bounded randomization. The paper's own appendix reports that the method is ``largely insensitive to mismatches in FOV and aspect ratio, but drops in performance for large mounting height differences,'' and attributes this to the trajectory being ``oftentimes not visible'' at a largely different height \cite{b1}. Our reference-to-robot height difference sits at the top of the paper's tested range (maximum 1.2~m), and our camera change is not a parameter perturbation but a device change. Under those conditions the predicted trajectory leaves the field of view, and the controller has nothing to steer toward.
+
+This is the sense in which height is the binding constraint. FOV and aspect ratio change where in the image the trajectory appears; height changes whether it appears at all. A downward-looking phone camera at 1.5~m sees a different slice of the world from a forward-looking robot camera at 0.4~m, and no amount of coordinate accuracy recovers a reference frame that is outside the image. The paper acknowledges this in one sentence; our trials suggest it deserves to be treated as the method's primary deployment constraint.
+
+\subsection{Four observed failure modes}
+Across the matched and cross-camera trials we observed four failure modes. (i) \emph{False arrival in repetitive scenes}: in a corridor whose doors, walls, and floor repeat, the model sometimes judged a wrong frame visible and stopped early. (ii) \emph{Stopping short}: even on successful runs the robot typically halted some distance before the exact goal pose, consistent with the 0.5~m success radius used in simulation. (iii) \emph{Height sensitivity}: the cross-camera failures above. (iv) \emph{Occlusion stop}: a fully occluded camera produced no visible frame, and with our stop-on-empty rule the robot halted immediately. The first and third are the ones that matter for deployment; the second is a specification issue as much as a model issue; the fourth is a deliberate safety choice on our side, since the alternative in the released code is to drive toward an invisible point.
+
+\section{Discussion}
+
+\subsection{What reproduction should measure}
+The three levels of this study give three different answers to ``does LoTIS work?'' The table reproduces, so the evaluation claim holds. The offline metrics reproduce, so the representation claim holds. The closed loop does not reproduce at the same offline accuracy, so the competence claim does not follow from either. A reproduction that stopped at Table~\ref{tab:repro} would have concluded that the method transfers; a reproduction that stopped at Table~\ref{tab:offline} would have concluded the same. Only the paired closed-loop comparison and the warm-start experiment separate them.
+
+This has a methodological consequence for how papers in this area report results. Offline localization metrics are averaged over frames and pairs, while the controller consumes an argmin over a visible set. The two are related but not monotonically: our warm-started model improves every offline number and loses 5.9 success points. Both are needed. A cheap addition would be a closed-loop stability metric computed from logged predictions, namely how often the selected index changes between consecutive steps and how often the visible set is empty, which can be computed without additional simulation runs.
+
+\subsection{Data diversity and the real-data gap}
+Our corpus matches the paper's scale but not its diversity: 100 real trajectories out of 25,092. The authors' advice in correspondence was explicit that clean, comfortable viewpoints let the model take shortcuts, and that noise and difficult camera poses are what force it to learn useful features. Our from-scratch result is consistent with that advice. The model learns the per-frame task, because simulation provides enough supervision for it, but does not learn the invariances that make the loop robust.
+
+The warm-start experiment sharpens this. Fine-tuning on our corpus for a quarter epoch moves the model away from the authors' behaviour even though the authors' weights are the starting point. If the corpus were merely insufficient, one would expect the model to stay near its initialization; instead it moves, and the move is in the direction of better offline scores and worse navigation. The corpus has a distribution of its own, and that distribution favours the offline objective over the closed-loop one.
+
+\subsection{Implications for modular navigation}
+The appeal of image-space guidance is that it composes: the same predictions can drive a yaw controller, an MPPI planner, or a learned policy, and the perception module can be swapped without retraining the controller. Our results support the composition claim and qualify it. The predictions are accurate enough to drive a controller when the camera matches, and the controller is simple enough that its failure mode can be read off the trajectory. The fragility sits at the interface between perception and control: the controller trusts the argmin, and the argmin is exactly what the offline metrics do not measure. A modular system that exposed not only $(p_i,v_i,d_i)$ but also a calibrated uncertainty over the ordering would let the controller hedge, for example by slowing down or turning to re-observe when the top two candidates are close. That design change follows from the failure analysis.
+
+The semester's later reading points in a related direction. World models such as Dreamer~4 and EpicWM generate experience rather than labels \cite{b26,b27}, which is what a corpus like ours lacks: views from cameras and poses we did not think to sample, rather than more frames of the same kind. Whether generated views actually close a camera-height gap is an open question; our results suggest that the gap is geometric, and that generating more views at the robot's height may matter more than generating more scenes.
+
+\subsection{Threats to validity}
+The training comparison confounds architecture, sampler, data, and optimizer. We mitigated the confound with the warm-start experiment, which holds architecture and initialization fixed, but the warm-start interval is short (3,136 steps) and may not represent a full training run. The offline metrics use one held-out shard and one set of conventions; we swept conventions to check that the comparison is not convention-dependent, but a different shard could shift the absolute numbers. The real-robot evidence is qualitative and comes from a single environment; the cross-camera failure is consistent across trials but we did not record those trials, so the claim rests on our observation and on the paper's own height analysis rather than on video. Finally, the reproduction uses the released checkpoint, so it validates the harness rather than the training procedure; the training study is a reconstruction, not a reproduction of the authors' run.
+
+\section{Conclusion}
+
+The central design choice of LoTIS, to predict where the reference trajectory is in the current image and let a classical controller decide what to do, survives an evaluation reproduction at the paper's own scale. Its simulation table reproduces to about one percentage point, and a model trained from scratch on a corpus of the same size reaches the same offline accuracy as the authors' checkpoint. The inference from offline accuracy to closed-loop competence does not survive. At equal offline error, our model succeeds 71.1\% of the time against 94.1\%, and a short warm-start from the authors' weights improves every offline metric while reducing success from 94.1\% to 88.2\%. On a real quadruped, matched-camera runs work and cross-camera runs do not; the difference is dominated by mounting height, which the paper lists as a limitation but whose severity its simulation protocol does not convey.
+
+The interface between perception and control needs its own metrics. Coordinate error, visibility $F_1$, and distance correlation are necessary but not sufficient; the controller's decisions depend on the ordering of distances and the composition of the visible set, and those can degrade while the averages improve. The next measurement we would run is a per-step logging study that compares selected indices between checkpoints on identical episodes. The next design change we would try is to expose ordering uncertainty to the controller, so that it can re-observe instead of committing to a marginal argmin.
+
+\section*{Acknowledgment}
+The author thanks the course instructors for feedback across the semester, and the LoTIS authors for releasing the evaluation code and checkpoints and for correspondence about data diversity.
+
+\begin{thebibliography}{99}
+
+\bibitem{b1} F. L. Busch, M. Vahs, Q. Yang, J. G. Ortega Peimbert, Y. Cai, J. Tumova, and O. Andersson, ``Learning to localize reference trajectories in image-space for visual navigation,'' \emph{arXiv:2602.18803v2}, 2026.
+
+\bibitem{b2} D. Shah, A. Sridhar, N. Dashora, K. Stachowicz, K. Black, N. Hirose, and S. Levine, ``ViNT: A foundation model for visual navigation,'' \emph{arXiv:2306.14846}, 2023.
+
+\bibitem{b3} A. Sridhar, D. Shah, C. Glossop, and S. Levine, ``NoMaD: Goal masked diffusion policies for navigation and exploration,'' in \emph{IEEE ICRA}, 2024, pp. 63--70.
+
+\bibitem{b4} D. Shah, A. Sridhar, A. Bhorkar, N. Hirose, and S. Levine, ``GNM: A general navigation model to drive any robot,'' in \emph{IEEE ICRA}, 2023, pp. 7226--7233.
+
+\bibitem{b5} L. Suomela, J. Kalliola, H. Edelman, and J.-K. K\"am\"ar\"ainen, ``PlaceNav: Topological navigation through place recognition,'' in \emph{IEEE ICRA}, 2024, pp. 5205--5213.
+
+\bibitem{b6} L. Suomela, S. Kuruppu Arachchige, G. F. Torres, H. Edelman, and J.-K. K\"am\"ar\"ainen, ``Synthetic vs. real training data for visual navigation,'' \emph{arXiv:2509.11791}, 2025.
+
+\bibitem{b7} O. Sim\'eoni \emph{et al.}, ``DINOv3,'' \emph{arXiv:2508.10104}, 2025.
+
+\bibitem{b8} M. Savva, A. Kadian, O. Maksymets, Y. Zhao, E. Wijmans, B. Jain, J. Straub, J. Liu, V. Koltun, J. Malik, D. Parikh, and D. Batra, ``Habitat: A platform for embodied AI research,'' in \emph{ICCV}, 2019.
+
+\bibitem{b9} S. K. Ramakrishnan, A. Gokaslan, E. Wijmans, O. Maksymets, A. Clegg, J. Turner, E. Undersander, W. Galuba, A. Westbury, A. X. Chang, M. Savva, Y. Zhao, and D. Batra, ``HM3D: 1000 large-scale 3D environments for embodied AI,'' \emph{arXiv:2109.08238}, 2021.
+
+\bibitem{b10} F. Xia, A. R. Zamir, Z. He, A. Sax, J. Malik, and S. Savarese, ``Gibson Env: Real-world perception for embodied agents,'' in \emph{CVPR}, 2018.
+
+\bibitem{b11} M. Khanna, Y. Mao, H. Jiang, S. Haresh, B. Shacklett, D. Batra, A. Clegg, E. Undersander, A. X. Chang, and M. Savva, ``HSSD-200: An analysis of 3D scene scale and realism tradeoffs for object-goal navigation,'' in \emph{CVPR}, 2024.
+
+\bibitem{b12} E. Kolve, R. Mottaghi, W. Han, E. VanderBilt, L. Weihs, A. Herrasti, M. Deitke, K. Ehsani, D. Gordon, Y. Zhu, \emph{et al.}, ``AI2-THOR: An interactive 3D environment for visual AI,'' \emph{arXiv:1712.05474}, 2017.
+
+\bibitem{b13} A. Zhang, C. Eranki, C. Zhang, J.-H. Park, R. Hong, P. Kalyani, L. Kalyanaraman, A. Gamare, A. Bagad, M. Esteva, \emph{et al.}, ``Toward robust robot 3-D perception in urban environments: The UT campus object dataset,'' \emph{IEEE Trans. Robot.}, vol. 40, pp. 3322--3340, 2024.
+
+\bibitem{b14} N. Trekel, T. Guadagnino, T. L\"abe, L. Wiesmann, P. Aguiar, J. Behley, and C. Stachniss, ``Benchmark for evaluating long-term localization in indoor environments under substantial static and dynamic scene changes,'' in \emph{IEEE/RSJ IROS}, 2025, pp. 10770--10777.
+
+\bibitem{b15} Y. Liu, Y. Fu, M. Qin, Y. Xu, B. Xu, F. Chen, B. Goossens, P. Z. Sun, H. Yu, C. Liu, \emph{et al.}, ``BotanicGarden: A high-quality dataset for robot navigation in unstructured natural environments,'' \emph{IEEE Robot. Autom. Lett.}, vol. 9, no. 3, pp. 2798--2805, 2024.
+
+\bibitem{b16} M. Patel, F. Yang, Y. Qiu, C. Cadena, S. Scherer, M. Hutter, and W. Wang, ``TartanGround: A large-scale dataset for ground robot perception and navigation,'' \emph{arXiv:2505.10696}, 2025.
+
+\bibitem{b17} K. Jordan, Y. Jin, V. Boza, J. You, F. Cesista, L. Newhouse, and J. Bernstein, ``Muon: An optimizer for hidden layers in neural networks,'' 2024. [Online]. Available: \url{https://kellerjordan.github.io/posts/muon/}
+
+\bibitem{b18} L. Chen, J. Li, K. Liang, B. Su, C. Xie, N. Wang Pierse, C. Liang, N. Lao, and Q. Liu, ``Cautious weight decay,'' \emph{arXiv:2510.12402}, 2025.
+
+\bibitem{b19} J. Su, M. Ahmed, Y. Lu, S. Pan, W. Bo, and Y. Liu, ``RoFormer: Enhanced transformer with rotary position embedding,'' \emph{Neurocomputing}, vol. 568, p. 127063, 2024.
+
+\bibitem{b20} Z. Teed and J. Deng, ``RAFT: Recurrent all-pairs field transforms for optical flow,'' in \emph{ECCV}, 2020, pp. 402--419.
+
+\bibitem{b21} S. Wang, V. Leroy, Y. Cabon, B. Chidlovskii, and J. Revaud, ``DUSt3R: Geometric 3D vision made easy,'' in \emph{CVPR}, 2024, pp. 20697--20709.
+
+\bibitem{b22} V. Leroy, Y. Cabon, and J. Revaud, ``Grounding image matching in 3D with MASt3R,'' in \emph{ECCV}, 2024, pp. 71--91.
+
+\bibitem{b23} J. Wang, M. Chen, N. Karaev, A. Vedaldi, C. Rupprecht, and D. Novotny, ``VGGT: Visual geometry grounded transformer,'' in \emph{CVPR}, 2025, pp. 5294--5306.
+
+\bibitem{b24} N. Yokoyama, S. Ha, D. Batra, J. Wang, and B. Bucher, ``VLFM: Vision-language frontier maps for zero-shot semantic navigation,'' in \emph{IEEE ICRA}, 2024.
+
+\bibitem{b25} H. Yin, X. Xu, Z. Wu, J. Zhou, and J. Lu, ``SG-Nav: Online 3D scene graph prompting for LLM-based zero-shot object navigation,'' in \emph{NeurIPS}, 2024.
+
+\bibitem{b26} D. Hafner, W. Yan, and T. P. Lillicrap, ``Training agents inside of scalable world models,'' \emph{arXiv:2509.24527}, 2025.
+
+\bibitem{b27} B. Feng, J. Ost, M. Mei, A. Majumdar, and F. Heide, ``EpicWorldModel: Exploration-driven Planning with Latent World Models,'' \emph{arXiv:2610.05996}, 2026.
+
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,103 @@
+# hm3d, only scenes absent from our training corpus; method = our trained checkpoint.
+# hm3d: the same protocol as hm3d.yaml, restricted to the scenes that never
+# appear in our training corpus (62 of 98). The dropped scenes
+# are trained-on, so scoring them measures recall, not localization.
+simulator:
+  width: 512
+  height: 512
+  camera_fov: [80, 140]
+  sensor_height: [0.4, 1.7]
+  enable_physics: false
+  control_hz: 10.0
+  max_linear_velocity: 0.5
+  max_angular_velocity: 1.2
+  random_seed: 42
+  scene_datasets:
+    - name: HM3D Train
+      data_path: /media/hdd1/weicong/habitat-data
+      scene_dataset_config: versioned_data/hm3d-0.2/hm3d/train/hm3d_basis.scene_dataset_config.json
+      scenes_directory: versioned_data/hm3d-0.2/hm3d/train/
+      scene_pattern: "*/*.basis.glb"
+      needs_lighting: false
+
+evaluation:
+  dataset_path: /home/weicong/lotis-eval/extracted/hm3d
+  log_dir: eval_results__full__cap2-clean/hm3d
+  scenes_to_eval:
+    - 00255-NGyoyh91xXJ_NGyoyh91xXJ.basis
+    - 00257-j2DKmTV5TPV_j2DKmTV5TPV.basis
+    - 00258-2Pc8W48bu21_2Pc8W48bu21.basis
+    - 00259-4J8N2Ah1a6o_4J8N2Ah1a6o.basis
+    - 00275-4dbCzNN5L5t_4dbCzNN5L5t.basis
+    - 00277-RHrFkyC59tf_RHrFkyC59tf.basis
+    - 00279-YmEfzspXX5h_YmEfzspXX5h.basis
+    - 00281-mj5sKX44BmS_mj5sKX44BmS.basis
+    - 00283-MPPDV4Gvybr_MPPDV4Gvybr.basis
+    - 00288-27cQLjQ5CjV_27cQLjQ5CjV.basis
+    - 00300-GcfUJ79xCZc_GcfUJ79xCZc.basis
+    - 00335-janiYDpzM9j_janiYDpzM9j.basis
+    - 00350-amdKHm5GAM1_amdKHm5GAM1.basis
+    - 00377-Fgtk7tL8R9Y_Fgtk7tL8R9Y.basis
+    - 00378-DqJKU7YU7dA_DqJKU7YU7dA.basis
+    - 00393-dD37vuCa4FE_dD37vuCa4FE.basis
+    - 00397-ZNanfzgCdm3_ZNanfzgCdm3.basis
+    - 00402-zR6kPe1PsyS_zR6kPe1PsyS.basis
+    - 00404-QN2dRqwd84J_QN2dRqwd84J.basis
+    - 00406-n2Tt2eJdqnT_n2Tt2eJdqnT.basis
+    - 00414-77mMEyxhs44_77mMEyxhs44.basis
+    - 00430-P8L1328HrLi_P8L1328HrLi.basis
+    - 00447-5RtSdesLuHt_5RtSdesLuHt.basis
+    - 00456-T48WJA2vtru_T48WJA2vtru.basis
+    - 00469-ochRmQAHtkF_ochRmQAHtkF.basis
+    - 00477-r8b8sRuxdt2_r8b8sRuxdt2.basis
+    - 00519-aNri5Gh1ZTE_aNri5Gh1ZTE.basis
+    - 00522-XYQdAu1qsK9_XYQdAu1qsK9.basis
+    - 00526-PFLHHbjscNN_PFLHHbjscNN.basis
+    - 00537-oahi4u45xMf_oahi4u45xMf.basis
+    - 00540-6nvpJEZ8ox5_6nvpJEZ8ox5.basis
+    - 00544-t85xiAt9pao_t85xiAt9pao.basis
+    - 00559-53jtKd53a1X_53jtKd53a1X.basis
+    - 00563-Bnq6SeZGL5b_Bnq6SeZGL5b.basis
+    - 00590-qgZhhx1MpTi_qgZhhx1MpTi.basis
+    - 00594-1sPp3Wz8TCB_1sPp3Wz8TCB.basis
+    - 00610-1EiJpeRNEs1_1EiJpeRNEs1.basis
+    - 00628-tjs8mFdJ7YN_tjs8mFdJ7YN.basis
+    - 00641-F8Rw6EWpPRT_F8Rw6EWpPRT.basis
+    - 00643-ggNAcMh8JPT_ggNAcMh8JPT.basis
+    - 00645-rrjjmoZhZCo_rrjjmoZhZCo.basis
+    - 00655-q33GehreMrX_q33GehreMrX.basis
+    - 00658-a3JCmxobR99_a3JCmxobR99.basis
+    - 00663-1Rg1SS1dRpG_1Rg1SS1dRpG.basis
+    - 00666-GNGYKt8XrjF_GNGYKt8XrjF.basis
+    - 00669-DNWbUAJYsPy_DNWbUAJYsPy.basis
+    - 00680-YmWinf3mhb5_YmWinf3mhb5.basis
+    - 00683-KCvzhHEhdwB_KCvzhHEhdwB.basis
+    - 00687-tj8ngv3woJ3_tj8ngv3woJ3.basis
+    - 00702-wCqnXzoru3X_wCqnXzoru3X.basis
+    - 00703-xvDx98avcwd_xvDx98avcwd.basis
+    - 00706-YHmAkqgwe2p_YHmAkqgwe2p.basis
+    - 00707-XVSZJAtHKdi_XVSZJAtHKdi.basis
+    - 00729-PyZonHqd5gy_PyZonHqd5gy.basis
+    - 00731-oXzJVhUhmYe_oXzJVhUhmYe.basis
+    - 00751-DZsJKHoqEYg_DZsJKHoqEYg.basis
+    - 00755-UAGeBzZJgkU_UAGeBzZJgkU.basis
+    - 00757-LVgQNuK8vtv_LVgQNuK8vtv.basis
+    - 00763-pVnwDTdMD3h_pVnwDTdMD3h.basis
+    - 00774-S3YyrKoJ7k6_S3YyrKoJ7k6.basis
+    - 00777-N17ddiDvJr9_N17ddiDvJr9.basis
+    - 00788-BEuB32yj7Fb_BEuB32yj7Fb.basis
+  max_trajectories_per_scene: null
+  max_episodes: null
+  max_queries_per_trajectory: 2
+  use_augmented: false
+  query_type: off_traj
+  tracking_mode: forward
+  max_steps: 1000
+  success_distance_threshold: 0.5
+  change_height: true
+  change_camera: true
+  save_trajectories: true
+
+method:
+  name: lotis
+  config_path: nav_eval/configs/lotis_method_ours.yaml

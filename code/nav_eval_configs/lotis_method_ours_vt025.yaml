@@ -1,0 +1,21 @@
+# Same checkpoint and policy as lotis_method_ours.yaml, one knob changed:
+# visibility_threshold 0.5 -> 0.25.
+#
+# Why: the per-step trace shows the failure state is "no frame crosses 0.5", at
+# which point the policy falls back to argmin(predicted distance) over ALL
+# frames and takes its bearing from a coordinate the model never learned for an
+# invisible frame. Our model's probabilities sit lower than the authors' on the
+# same views (n_vis 9.3 vs 22.9 in the first 10% of the same episodes; n_loose
+# above 0.1 is 20.2 vs 23.4), so it reaches that branch far sooner. If the gap
+# is threshold calibration rather than discrimination, lowering the threshold
+# should recover a large part of the 23 pp.
+checkpoint_path: /home/weicong/lotis_runs/full/model_only.pth
+config_path: final_config.yaml
+device: cuda
+dinov3_weights: /home/weicong/lotis/dinov3_vitb16_pretrain.pth
+dinov3_repo: ./dinov3
+visibility_threshold: 0.25
+forward_velocity: 0.4
+turn_gain: 2.0
+use_geodesic_follower: true
+geodesic_forward_distance: 1.0

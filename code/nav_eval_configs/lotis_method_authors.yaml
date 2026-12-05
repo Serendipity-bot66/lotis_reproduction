@@ -1,0 +1,21 @@
+# The AUTHORS' released checkpoint through the same harness, for the control
+# experiment. Identical to lotis_method_ours.yaml except checkpoint_path.
+#
+# Why this exists: our trained model scores far below the paper on HM3D
+# (SR 0.40-0.71 vs 0.85-1.00). Two explanations are possible -- the harness
+# drifted since the September run, or our weights are weaker. Running the
+# authors' weights through THIS pipeline separates them. If the control
+# reproduces ~95%, the gap is the weights; if not, the gap is the pipeline.
+checkpoint_path: final_model.pth
+config_path: final_config.yaml
+device: cuda
+# Explicit rather than null: lotis_method.yaml leaves this null and relies on
+# the DINOV3_WEIGHTS environment variable, which is one more way for a control
+# run to differ from the run it is controlling for.
+dinov3_weights: /home/weicong/lotis/dinov3_vitb16_pretrain.pth
+dinov3_repo: ./dinov3
+visibility_threshold: 0.5
+forward_velocity: 0.4
+turn_gain: 2.0
+use_geodesic_follower: true
+geodesic_forward_distance: 1.0

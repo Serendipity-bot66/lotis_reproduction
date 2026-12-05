@@ -1,0 +1,20 @@
+% LoTIS reproduction vs published -- paper Table I layout
+% Requires: booktabs, multirow, amsmath, xcolor, colortbl
+% Wrap in \begin{table*}[t] ... \end{table*} with a \caption
+\begin{tabular}{l l cccc cccc cc}
+\toprule
+ & & \multicolumn{4}{c}{To End (Forward)} & \multicolumn{4}{c}{To Start (Backward)} & \multicolumn{2}{c}{Any Point} \\
+\cmidrule(lr){3-6}\cmidrule(lr){7-10}\cmidrule(lr){11-12}
+ & & \multicolumn{2}{c}{On-Trajectory} & \multicolumn{2}{c}{Off-Trajectory} & \multicolumn{2}{c}{On-Trajectory} & \multicolumn{2}{c}{Off-Trajectory} & \multicolumn{2}{c}{Off-Trajectory} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}\cmidrule(lr){11-12}
+ & & Matched & Cross & Matched & Cross & Matched & Cross & Matched & Cross & Matched & Cross \\
+\midrule
+\multirow{3}{*}{Gibson} & \textsc{Published} & 100.0 (99.9) & 98.0 (96.1) & 98.7 (93.9) & 94.7 (87.8) & 97.4 (89.9) & 89.5 (83.6) & 96.7 (87.6) & 90.8 (81.9) & 98.0 (92.4) & 95.4 (87.9) \\
+ & \textsc{Reproduced} & \cellcolor{reprow}100.0 (99.9) & \cellcolor{reprow}98.7 (96.7) & \cellcolor{reprow}98.0 (94.4) & \cellcolor{reprow}94.7 (87.2) & \cellcolor{reprow}97.4 (90.6) & \cellcolor{reprow}86.2 (80.5) & \cellcolor{reprow}96.7 (87.4) & \cellcolor{reprow}89.5 (81.7) & \cellcolor{reprow}98.0 (93.3) & \cellcolor{reprow}97.4 (87.1) \\
+ & $\Delta$ (pp) & \cellcolor{zerocell}$+0.0$\,/\,$+0.0$ & \cellcolor{poscell}$+0.7$\,/\,$+0.6$ & \cellcolor{negcell}$-0.7$\,/\,$+0.5$ & \cellcolor{zerocell}$+0.0$\,/\,$-0.6$ & \cellcolor{zerocell}$+0.0$\,/\,$+0.7$ & \cellcolor{negcell}$-3.3$\,/\,$-3.1$ & \cellcolor{zerocell}$+0.0$\,/\,$-0.2$ & \cellcolor{negcell}$-1.3$\,/\,$-0.2$ & \cellcolor{zerocell}$+0.0$\,/\,$+0.9$ & \cellcolor{poscell}$+2.0$\,/\,$-0.8$ \\
+\midrule
+\multirow{3}{*}{HM3D} & \textsc{Published} & 100.0 (99.8) & 97.5 (96.7) & 95.1 (89.6) & 92.2 (85.1) & 96.1 (90.7) & 84.8 (80.2) & 92.6 (83.2) & 86.8 (76.2) & 94.1 (90.0) & 94.1 (88.2) \\
+ & \textsc{Reproduced} & \cellcolor{reprow}100.0 (99.8) & \cellcolor{reprow}97.5 (96.7) & \cellcolor{reprow}94.1 (88.9) & \cellcolor{reprow}91.7 (84.2) & \cellcolor{reprow}94.1 (89.2) & \cellcolor{reprow}89.2 (83.3) & \cellcolor{reprow}90.7 (81.7) & \cellcolor{reprow}89.2 (77.9) & \cellcolor{reprow}94.1 (89.6) & \cellcolor{reprow}94.1 (88.7) \\
+ & $\Delta$ (pp) & \cellcolor{zerocell}$+0.0$\,/\,$+0.0$ & \cellcolor{zerocell}$+0.0$\,/\,$+0.0$ & \cellcolor{negcell}$-1.0$\,/\,$-0.7$ & \cellcolor{negcell}$-0.5$\,/\,$-0.9$ & \cellcolor{negcell}$-2.0$\,/\,$-1.5$ & \cellcolor{poscell}$+4.4$\,/\,$+3.1$ & \cellcolor{negcell}$-1.9$\,/\,$-1.5$ & \cellcolor{poscell}$+2.4$\,/\,$+1.7$ & \cellcolor{zerocell}$+0.0$\,/\,$-0.4$ & \cellcolor{zerocell}$+0.0$\,/\,$+0.5$ \\
+\bottomrule
+\end{tabular}

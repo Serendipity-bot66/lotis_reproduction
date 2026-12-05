@@ -1,0 +1,18 @@
+# Our reproduction's checkpoint, run through the released inference path.
+#
+# `checkpoint_path` must be a FLAT state_dict -- the training checkpoint is a
+# wrapper ({"model": ..., "optimizers": ...}) and TrajectoryLocalizer calls
+# load_state_dict(..., strict=False), so handing it `last.pt` directly loads
+# zero keys and raises nothing: the model would run on random weights and the
+# resulting SR/SPL would look plausible. scripts/make_eval_checkpoint.py
+# extracts the sub-dict.
+checkpoint_path: /home/weicong/lotis_runs/full/model_only.pth
+config_path: final_config.yaml
+device: cuda
+dinov3_weights: /home/weicong/lotis/dinov3_vitb16_pretrain.pth
+dinov3_repo: ./dinov3
+visibility_threshold: 0.5
+forward_velocity: 0.4
+turn_gain: 2.0
+use_geodesic_follower: true
+geodesic_forward_distance: 1.0

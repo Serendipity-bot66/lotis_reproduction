@@ -1,0 +1,51 @@
+# HM3D closed loop, cap-2 = off_traj_000/001 only, one checkpoint per run.
+# 102 trajectories x 2 queries = 204 episodes, the same selection experiment
+# 048b sliced out of the cap-4 run (SR 94.1 / SPL 89.6 with the authors'
+# weights).
+#
+# TEMPLATE: `__CKPT__` is replaced by scripts/run_ws_closed_loop.sh with the
+# flat export of the checkpoint under test, and the result is written to a
+# per-tag YAML. The released loader calls load_state_dict(strict=False) over
+# the file's top-level items, so a training wrapper silently loads nothing --
+# every path here must be a flat state_dict.
+simulator:
+  width: 512
+  height: 512
+  camera_fov: [80, 140]
+  sensor_height: [0.4, 1.7]
+  enable_physics: false
+  control_hz: 10.0
+  max_linear_velocity: 0.5
+  max_angular_velocity: 1.2
+  random_seed: 42
+  scene_datasets:
+    - name: HM3D Train
+      data_path: /media/hdd1/weicong/habitat-data
+      scene_dataset_config: versioned_data/hm3d-0.2/hm3d/train/hm3d_basis.scene_dataset_config.json
+      scenes_directory: versioned_data/hm3d-0.2/hm3d/train/
+      scene_pattern: "*/*.basis.glb"
+      needs_lighting: false
+
+evaluation:
+  dataset_path: /home/weicong/lotis-eval/extracted/hm3d
+  log_dir: eval_results__ws-authors__cap2/hm3d
+  scenes_to_eval: null
+  max_trajectories_per_scene: null
+  max_episodes: null
+  # 2, not 4: dataset.py:85-89 keeps the first N sorted query dirs, which for
+  # off_traj is off_traj_000/001 -- the 048b cap-2 column.
+  max_queries_per_trajectory: 2
+  use_augmented: false
+  query_type: off_traj
+  tracking_mode: forward
+  max_steps: 1000
+  success_distance_threshold: 0.5
+  change_height: true
+  change_camera: true
+  save_trajectories: true
+
+method:
+  name: lotis
+  config_path: nav_eval/configs/lotis_method_ours.yaml
+  params:
+    checkpoint_path: __CKPT__

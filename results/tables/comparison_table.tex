@@ -1,0 +1,39 @@
+% LoTIS reproduction vs published results (paper Table I, + obstacle avoidance)
+\begin{table*}[t]
+\centering
+\caption{Reproduction of LoTIS on the Gibson and HM3D navigation benchmarks. Published values are Table~I of the original paper (LoTIS with obstacle avoidance). $\Delta$ is reproduction minus published. Success is arrival within 0.5\,m of the goal within 1000 simulation steps.}
+\label{tab:reproduction}
+\small
+\begin{tabular}{llcccccc}
+\toprule
+& & \multicolumn{3}{c}{Success rate (\%)} & \multicolumn{3}{c}{SPL (\%)} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}
+Dataset & Condition & Published & Ours & $\Delta$ & Published & Ours & $\Delta$ \\
+\midrule
+\multirow{10}{*}{Gibson} & Forward, on-traj, matched & 100.0 & 100.0 & +0.0 & 99.9 & 99.9 & +0.0 \\
+ & Forward, on-traj, cross & 98.0 & 98.7 & +0.7 & 96.1 & 96.7 & +0.6 \\
+ & Backward, on-traj, matched & 97.4 & 97.4 & +0.0 & 89.9 & 90.6 & +0.7 \\
+ & Backward, on-traj, cross & 89.5 & 86.2 & -3.3 & 83.6 & 80.5 & -3.1 \\
+ & Forward, off-traj, matched & 98.7 & 98.0 & -0.7 & 93.9 & 94.4 & +0.5 \\
+ & Forward, off-traj, cross & 94.7 & 94.7 & +0.0 & 87.8 & 87.2 & -0.6 \\
+ & Backward, off-traj, matched & 96.7 & 96.7 & +0.0 & 87.6 & 87.4 & -0.2 \\
+ & Backward, off-traj, cross & 90.8 & 89.5 & -1.3 & 81.9 & 81.7 & -0.2 \\
+ & Any point, off-traj, matched & 98.0 & 98.0 & +0.0 & 92.4 & 93.3 & +0.9 \\
+ & Any point, off-traj, cross & 95.4 & 97.4 & +2.0 & 87.9 & 87.1 & -0.8 \\
+\midrule
+\multirow{10}{*}{HM3D} & Forward, on-traj, matched & 100.0 & 100.0 & +0.0 & 99.8 & 99.8 & +0.0 \\
+ & Forward, on-traj, cross & 97.5 & 97.5 & +0.0 & 96.7 & 96.7 & +0.0 \\
+ & Backward, on-traj, matched & 96.1 & 94.1 & -2.0 & 90.7 & 89.2 & -1.5 \\
+ & Backward, on-traj, cross & 84.8 & 89.2 & +4.4 & 80.2 & 83.3 & +3.1 \\
+ & Forward, off-traj, matched & 95.1 & 94.1 & -1.0 & 89.6 & 88.9 & -0.7 \\
+ & Forward, off-traj, cross & 92.2 & 91.7 & -0.5 & 85.1 & 84.2 & -0.9 \\
+ & Backward, off-traj, matched & 92.6 & 90.7 & -1.9 & 83.2 & 81.7 & -1.5 \\
+ & Backward, off-traj, cross & 86.8 & 89.2 & +2.4 & 76.2 & 77.9 & +1.7 \\
+ & Any point, off-traj, matched & 94.1 & 94.1 & +0.0 & 90.0 & 89.6 & -0.4 \\
+ & Any point, off-traj, cross & 94.1 & 94.1 & +0.0 & 88.2 & 88.7 & +0.5 \\
+\midrule
+\multicolumn{2}{l}{Mean $|\Delta|$ (SR)} & \multicolumn{3}{c}{1.01 pp} & \multicolumn{3}{c}{0.89 pp} \\
+\multicolumn{2}{l}{Exact SR matches} & \multicolumn{3}{c}{9/20} & \multicolumn{3}{c}{--} \\
+\bottomrule
+\end{tabular}
+\end{table*}
