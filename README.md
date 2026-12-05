@@ -48,7 +48,7 @@ divergence in Sections VI and VIII.
 
 Unitree Go2 EDU with a Jetson Orin NX, 640x480 camera. Reference walkthrough 26.4 s,
 encoded at 8.6 to 9.7 s into a 4.58 GB feature set; query encoding 30 ms, inference
-19 ms, closed loop 1.50 Hz. Runs with a camera at the reference height succeed.
+19 ms, and the closed loop takes 569-573 ms per decision (about 1.75 Hz). Runs with a camera at the reference height succeed.
 Runs with a mismatched camera height (the cross-camera condition) failed in every
 attempt, which is the main deployment limitation we report.
 
